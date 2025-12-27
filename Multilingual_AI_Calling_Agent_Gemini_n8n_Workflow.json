@@ -1,0 +1,191 @@
+{
+  "name": "Multilingual AI Calling Agent - Gemini",
+  "nodes": [
+    {
+      "id": "Webhook-Inbound-Call",
+      "name": "Inbound Call Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "inbound-call",
+        "responseMode": "onReceived"
+      }
+    },
+    {
+      "id": "SpeechToText",
+      "name": "Speech to Text",
+      "type": "n8n-nodes-base.googleSpeech",
+      "typeVersion": 1,
+      "position": [
+        250,
+        300
+      ],
+      "parameters": {
+        "operation": "recognize",
+        "audio": "={{$json[\"audio\"]}}",
+        "languageCode": "auto"
+      }
+    },
+    {
+      "id": "DetectLanguage",
+      "name": "Detect Language",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [
+        500,
+        300
+      ],
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "language",
+              "value": "={{$json.languageCode || 'en'}}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "GeminiAgent",
+      "name": "Gemini AI Agent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 2,
+      "position": [
+        750,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1/models/gemini-pro:generateContent",
+        "queryParametersUi": {
+          "parameter": [
+            {
+              "name": "key",
+              "value": "={{$env.GEMINI_API_KEY}}"
+            }
+          ]
+        },
+        "jsonParameters": true,
+        "bodyParametersJson": "{\n  \"contents\": [{\n    \"role\": \"user\",\n    \"parts\": [{\n      \"text\": \"You are a multilingual AI calling agent. Book appointments only. Ask for date and time. Reply in {{$json.language}}. Customer said: {{$json.transcript}}\"\n    }]\n  }]\n}"
+      }
+    },
+    {
+      "id": "ParseGemini",
+      "name": "Parse Gemini Response",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        300
+      ],
+      "parameters": {
+        "functionCode": "return [{ json: { reply: $json.candidates[0].content.parts[0].text }}];"
+      }
+    },
+    {
+      "id": "TextToSpeech",
+      "name": "Text to Speech",
+      "type": "n8n-nodes-base.googleTextToSpeech",
+      "typeVersion": 1,
+      "position": [
+        1250,
+        300
+      ],
+      "parameters": {
+        "text": "={{$json.reply}}",
+        "voice": "en-IN"
+      }
+    },
+    {
+      "id": "StoreInSheets",
+      "name": "Store in Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 3,
+      "position": [
+        1500,
+        300
+      ],
+      "parameters": {
+        "operation": "append",
+        "sheetId": "YOUR_SHEET_ID",
+        "range": "Sheet1!A:G",
+        "valueInputMode": "USER_ENTERED",
+        "data": "={{[$json.name, $json.phone, $json.language, $json.appointment_date, $json.appointment_time, $json.status, $json.reply]}}"
+      }
+    }
+  ],
+  "connections": {
+    "Inbound Call Webhook": {
+      "main": [
+        [
+          {
+            "node": "Speech to Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Speech to Text": {
+      "main": [
+        [
+          {
+            "node": "Detect Language",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detect Language": {
+      "main": [
+        [
+          {
+            "node": "Gemini AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Parse Gemini Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Gemini Response": {
+      "main": [
+        [
+          {
+            "node": "Text to Speech",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Text to Speech": {
+      "main": [
+        [
+          {
+            "node": "Store in Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
